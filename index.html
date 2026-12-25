@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>المعلم الذكي</title>
+<meta name="claude:search" content="برنامج للمدرس باللغة العربية: سجل الطلاب والحضور والدرجات، تحضير المحاضرات، عمل ملزمة وأسئلة اختبار وتصديرها بصيغة Word. Teacher gradebook, attendance, lesson planner and exam maker.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#17231f;--line:#cbd8d1;--board:#1f5c4a;--on:#fff;--bad:#a8342a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101a17;--card:#182521;--ink:#e6efea;--line:#33473f;--board:#6fc2a5;--on:#0d1a15;--bad:#ff8d80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101a17;--card:#182521;--ink:#e6efea;--line:#33473f;--board:#6fc2a5;--on:#0d1a15;--bad:#ff8d80;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 'IBM Plex Sans Arabic',Tahoma,sans-serif}
+main{max-width:720px;margin:auto;padding:14px}h1{margin:0 0 8px;font-size:1.5rem;color:var(--board)}
+nav{display:flex;gap:4px;border-bottom:3px solid var(--board);overflow-x:auto}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+input,select,textarea{width:100%;margin-bottom:8px}textarea{min-height:100px}button{cursor:pointer}
+button.p,nav button[aria-current]{background:var(--board);color:var(--on);border-color:var(--board)}
+nav button{border-radius:6px 6px 0 0;white-space:nowrap}
+.row{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px;margin:8px 0}
+.f{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.f>b{flex:1}.f input{width:80px;margin:0}
+.x{color:var(--bad)}label.c{display:block}label.c input{width:auto;margin-left:8px}#msg{min-height:1.7em;color:var(--board)}
+</style></head><body><main>
+<h1>المعلم الذكي</h1><nav id="nav"></nav><div id="msg" role="status"></div><div id="v"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let D={students:[],att:{},lectures:[],q:[]},tab='s',day=new Date().toLocaleDateString('en-CA'),cls='',armed=null;
+try{Object.assign(D,JSON.parse(localStorage.getItem('teacher')||'{}'))}catch(e){}
+const say=t=>$('msg').textContent=t;
+const save=()=>{try{localStorage.setItem('teacher',JSON.stringify(D))}catch(e){say('تعذّر الحفظ، نزّل نسخة احتياطية')}};
+const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const tabs={s:'السجلات',l:'المحاضرات',m:'الملزمة',t:'الاختبارات',b:'النسخ'};
+const del=(k,i)=>`<button class="x" onclick="rm(this,'${k}','${i}')">حذف</button>`;
+function rm(b,k,i){if(armed!==b){armed=b;b.textContent='اضغط للتأكيد';return}D[k]=D[k].filter(x=>x.id!==i);save();draw()}
+const checks=(list,name,lab)=>list.map(x=>`<label class="c"><input type="checkbox" name="${name}" value="${x.id}">${esc(lab(x))}</label>`).join('')||'<p>لا يوجد شيء بعد.</p>';
+const picked=n=>[...document.querySelectorAll(`[name=${n}]:checked`)].map(e=>e.value);
+const views={
+s(){const cl=[...new Set(D.students.map(s=>s.cls))];if(!cl.includes(cls))cls=cl[0]||'';const a=D.att[day]||{};
+return `<div class="row"><input id="n" placeholder="اسم الطالب"><input id="c" placeholder="الصف والشعبة" value="${esc(cls)}"><button class="p" onclick="addS()">إضافة طالب</button></div>
+<select onchange="cls=this.value;draw()" aria-label="الصف">${cl.map(c=>`<option ${c===cls?'selected':''}>${esc(c)}</option>`).join('')}</select>
+<input type="date" value="${day}" onchange="day=this.value;draw()" aria-label="تاريخ الحضور">`+
+(D.students.filter(s=>s.cls===cls).map(s=>{const ab=Object.values(D.att).filter(d=>d[s.id]).length,g=s.g,sum=g.reduce((t,v)=>t+(+v||0),0);
+return `<div class="row"><div class="f"><b>${esc(s.n)}</b><button class="${a[s.id]?'x':''}" onclick="abs('${s.id}')">${a[s.id]?'غائب':'حاضر'}</button>${del('students',s.id)}</div><div class="f">${['شهر١','شهر٢','نصف','نهائي'].map((h,i)=>`<input type="number" inputmode="decimal" placeholder="${h}" aria-label="${h}" value="${esc(g[i])}" onchange="grade('${s.id}',${i},this.value)">`).join('')}</div><small>مجموع الدرجات: ${sum} — الغيابات: ${ab}</small></div>`}).join('')||'<p>أضف أول طالب حتى يبدأ السجل.</p>')+(cls?'<button class="p" onclick="expS()">تصدير السجل Word</button>':'')},
+l(){return `<div class="row"><input id="lt" placeholder="عنوان المحاضرة"><input id="ld" type="date" value="${day}" aria-label="التاريخ"><textarea id="lo" placeholder="الأهداف"></textarea><textarea id="lb" placeholder="محتوى المحاضرة"></textarea><button class="p" onclick="addL()">حفظ المحاضرة</button></div>`+D.lectures.map(l=>`<div class="row"><div class="f"><b>${esc(l.t)}</b><small>${esc(l.d)}</small>${del('lectures',l.id)}</div><details><summary>عرض</summary><p style="white-space:pre-wrap">${esc(l.o)}\n${esc(l.b)}</p></details></div>`).join('')},
+m(){return `<input id="mt" placeholder="عنوان الملزمة"><input id="mn" placeholder="اسم المدرس"><p>اختر المحاضرات:</p>${checks(D.lectures,'ml',l=>l.t)}<textarea id="mx" placeholder="نص إضافي (ملخص، تمارين...)"></textarea><button class="p" onclick="expM()">تنزيل الملزمة Word</button>`},
+t(){return `<div class="row"><textarea id="qt" placeholder="نص السؤال"></textarea><textarea id="qo" placeholder="خيارات (كل خيار بسطر) — اتركها فارغة للسؤال المقالي"></textarea><input id="qa" placeholder="الجواب الصحيح"><button class="p" onclick="addQ()">إضافة للبنك</button></div>`+D.q.map(q=>`<div class="row f"><b>${esc(q.t)}</b>${del('q',q.id)}</div>`).join('')+
+`<div class="row"><b>تكوين اختبار</b><input id="et" placeholder="عنوان الاختبار"><input id="en" type="number" min="1" placeholder="عدد الأسئلة (عشوائي)"><button class="p" onclick="expT(false)">ورقة الأسئلة Word</button> <button onclick="expT(true)">مع الأجوبة</button></div>`},
+b(){return `<p>البيانات محفوظة بهذا المتصفح فقط. نزّل نسخة احتياطية بين فترة وفترة.</p><button class="p" onclick="give('teacher-backup.json',new Blob([JSON.stringify(D)]))">تنزيل نسخة احتياطية</button><p>استرجاع نسخة (تستبدل البيانات الحالية):</p><input type="file" accept=".json" onchange="restore(this.files[0])">`}};
+function draw(){armed=null;$('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button ${k===tab?'aria-current="page"':''} onclick="tab='${k}';say('');draw()">${v}</button>`).join('');$('v').innerHTML=views[tab]()}
+const val=i=>$(i).value.trim();
+function addS(){if(!val('n')||!val('c'))return say('اكتب الاسم والصف');cls=val('c');D.students.push({id:id(),n:val('n'),cls,g:['','','','']});save();draw()}
+function abs(i){const a=D.att[day]||(D.att[day]={});a[i]?delete a[i]:a[i]=1;save();draw()}
+function grade(i,k,v){D.students.find(s=>s.id===i).g[k]=v;save();draw()}
+function addL(){if(!val('lt'))return say('اكتب العنوان');D.lectures.push({id:id(),t:val('lt'),d:val('ld'),o:val('lo'),b:val('lb')});save();draw()}
+function addQ(){if(!val('qt'))return say('اكتب السؤال');D.q.push({id:id(),t:val('qt'),o:val('qo').split('\n').filter(x=>x.trim()),a:val('qa')});save();draw()}
+async function give(filename,data){try{const d=window.claude&&await window.claude.use('downloads');
+if(d)await d.save({filename,data});else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click()}else return say('التنزيل غير متاح بهذا العرض');say('تم تجهيز الملف')}catch(e){say('لم يتم التنزيل، حاول مرة ثانية')}}
+async function word(name,parts){if(!window.docx)return say('مكتبة Word ما تحمّلت، تأكد من الإنترنت');const X=window.docx;
+const ps=parts.flatMap(([text,head])=>String(text).split('\n').map(line=>new X.Paragraph({bidirectional:true,heading:head?X.HeadingLevel['HEADING_'+head]:undefined,children:[new X.TextRun({text:line,rightToLeft:true})]})));
+give(name+'.docx',await X.Packer.toBlob(new X.Document({sections:[{children:ps}]})))}
+function expS(){word('سجل الدرجات',[['سجل '+cls,1],...D.students.filter(s=>s.cls===cls).map((s,i)=>[`${i+1}. ${s.n} | شهر١: ${s.g[0]} | شهر٢: ${s.g[1]} | نصف: ${s.g[2]} | نهائي: ${s.g[3]} | الغيابات: ${Object.values(D.att).filter(d=>d[s.id]).length}`])])}
+function expM(){const ids=picked('ml'),x=val('mx');if(!ids.length&&!x)return say('اختر محاضرة أو اكتب نصاً');const p=[[val('mt')||'ملزمة',1]];if(val('mn'))p.push(['إعداد المدرس: '+val('mn')]);D.lectures.filter(l=>ids.includes(l.id)).forEach(l=>p.push([l.t,2],[l.o],[l.b]));if(x)p.push([x]);word('ملزمة',p)}
+function expT(ans){if(!D.q.length)return say('أضف أسئلة أولاً');const l=[...D.q];for(let i=l.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}
+const p=[[val('et')||'اختبار',1],['اسم الطالب: ....................        الصف: ..........']];l.slice(0,+val('en')||l.length).forEach((q,i)=>{p.push([`س${i+1}) ${q.t}`,3]);q.o.forEach(o=>p.push(['○ '+o]));if(ans)p.push(['الجواب: '+q.a]);else if(!q.o.length)p.push(['\n\n'])});word(ans?'اختبار مع الأجوبة':'اختبار',p)}
+async function restore(f){try{const x=JSON.parse(await f.text());if(!Array.isArray(x.students))throw 0;D=Object.assign({students:[],att:{},lectures:[],q:[]},x);save();draw();say('تم الاسترجاع')}catch(e){say('الملف غير صالح')}}
+draw();
+</script></body></html>
